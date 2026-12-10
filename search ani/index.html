@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>ResearchLead Chat</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-50 min-h-screen flex flex-col items-center justify-start">
+
+  <div class="w-full max-w-md mt-10">
+    <h2 class="text-2xl font-bold text-gray-800 mb-6 text-center">Chat with ResearchLead</h2>
+    <div id="chat-history"
+         class="flex flex-col space-y-4 border border-gray-300 rounded-lg p-4 h-96 w-full overflow-y-auto bg-white text-sm font-mono shadow"
+         style="min-height:384px;">
+    </div>
+    <form class="flex items-center space-x-2 mt-4" onsubmit="event.preventDefault(); document.getElementById('send-btn').click();">
+      <input type="text" id="user-input"
+             placeholder="Type your message..."
+             class="flex-grow px-4 py-2 rounded border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-200 bg-gray-50"
+      >
+      <button type="button" id="send-btn"
+              class="bg-blue-600 hover:bg-blue-700 text-white rounded px-5 py-2 font-semibold transition">
+        Send
+      </button>
+    </form>
+    <div class="mt-2 text-xs text-gray-500 text-right">Powered by FastAPI & TailwindCSS</div>
+  </div>
+
+  <script>
+    const userId = "user_" + Math.floor(Math.random()*100000);
+
+    let eventSource = null;
+
+    function renderStructured(response) {
+      // Try parsing JSON structured response and map fields to stylized block
+      try {
+        const obj = typeof response === 'string' 
+          ? JSON.parse(response)
+          : response;
+
+        return `
+          <div class="bg-gray-100 rounded-lg border border-gray-200 shadow p-4 space-y-2">
+            <div class="text-lg font-semibold text-gray-800 mb-1">${obj.title ?? ''}</div>
+            <div><span class="font-bold">Overview: </span>${obj.overview ?? ''}</div>
+            <div><span class="font-bold">Answer: </span>${obj.answer ?? ''}</div>
+            <div>
+              <span class="font-bold">Findings:</span>
+              <ul class="list-disc list-inside ml-4 text-gray-700">
+                ${obj.findings ? Object.entries(obj.findings).map(([k, v]) => `<li><span class="font-semibold">${k}:</span> ${v}</li>`).join("") : ""}
+              </ul>
+            </div>
+            <div><span class="font-bold">Confidence Level: </span>${obj.confidence_level ?? ''}</div>
+            <div><span class="font-bold">Conclusion: </span>${obj.conclusion ?? ''}</div>
+            ${obj.sources?.length
+              ? `<div>
+                  <span class="font-bold">Sources:</span>
+                  <ul class="list-decimal list-inside ml-4 text-blue-700">
+                    ${obj.sources.map(s => `<li><a class="underline" href="${s}" target="_blank">${s}</a></li>`).join("")}
+                  </ul>
+                </div>` : ''
+            }
+            ${obj.IEEE_urls?.length
+              ? `<div>
+                  <span class="font-bold">IEEE URLs:</span>
+                  <ul class="list-decimal list-inside ml-4 text-blue-700">
+                    ${obj.IEEE_urls.map(u => `<li><a class="underline" href="${u}" target="_blank">${u}</a></li>`).join("")}
+                  </ul>
+                </div>` : ''
+            }
+            ${obj.tools_used?.length
+              ? `<div><span class="font-bold">Tools Used: </span>${obj.tools_used.join(", ")}</div>` : ''
+            }
+            ${obj.popular_score?.length
+              ? `<div>
+                  <span class="font-bold">Popular Score:</span>
+                  <ul class="list-disc list-inside ml-4">${obj.popular_score.map(s => `<li>${s}</li>`).join('')}</ul>
+                </div>` : ''
+            }
+            ${obj.publication_dates?.length
+              ? `<div>
+                  <span class="font-bold">Publication Dates:</span>
+                  <ul class="list-disc list-inside ml-4">${obj.publication_dates.map(s => `<li>${s}</li>`).join('')}</ul>
+                </div>` : ''
+            }
+            ${obj.title_similarity_scores?.length
+              ? `<div>
+                  <span class="font-bold">Title Similarity Scores:</span>
+                  <ul class="list-disc list-inside ml-4">${obj.title_similarity_scores.map(s => `<li>${s}</li>`).join('')}</ul>
+                </div>` : ''
+            }
+            ${obj.doi_urls?.length
+              ? `<div>
+                  <span class="font-bold">DOI URLs:</span>
+                  <ul class="list-decimal list-inside ml-4 text-blue-700">${obj.doi_urls.map(u => `<li><a class="underline" href="${u}" target="_blank">${u}</a></li>`).join('')}</ul>
+                </div>` : ''
+            }
+          </div>
+        `;
+      } catch {
+        // Not JSON, fallback
+        return `<div class="bg-blue-50 rounded px-4 py-2 border border-blue-200 text-blue-900 shadow">${response}</div>`;
+      }
+    }
+
+    function appendMessage(role, text) {
+      const chatDiv = document.getElementById("chat-history");
+      const el = document.createElement("div");
+      if (role === "ai") {
+        // If multiple responses in a stream, keep each as an individual chat block.
+        el.innerHTML = renderStructured(text);
+        el.className = "self-end max-w-full";
+      } else {
+        el.innerHTML = `<div class="bg-blue-100 px-4 py-2 rounded border border-blue-300 text-blue-900 shadow font-semibold inline-block max-w-full">You: ${text}</div>`;
+        el.className = "self-start";
+      }
+      chatDiv.appendChild(el);
+      chatDiv.scrollTop = chatDiv.scrollHeight;
+    }
+
+    function startStream(query) {
+      if (eventSource) {
+        eventSource.close();
+        eventSource = null;
+      }
+      const encodedQuery = encodeURIComponent(query);
+      const url = `http://localhost:8000/chat/stream?user_id=${userId}&query=${encodedQuery}`;
+      eventSource = new EventSource(url);
+
+      eventSource.onmessage = function(event) {
+        appendMessage("ai", event.data);
+      };
+      eventSource.onerror = function(e) {
+        appendMessage("ai", "[Stream ended or error]");
+        eventSource.close();
+      };
+    }
+
+    document.getElementById("send-btn").onclick = function() {
+      const queryEl = document.getElementById("user-input");
+      const query = queryEl.value.trim();
+      if (!query) return;
+      appendMessage("human", query);
+      startStream(query);
+      queryEl.value = "";
+    };
+
+    document.getElementById("user-input").addEventListener("keypress", function(e) {
+      if (e.key === "Enter") {
+        document.getElementById("send-btn").click();
+      }
+    });
+  </script>
+</body>
+</html>

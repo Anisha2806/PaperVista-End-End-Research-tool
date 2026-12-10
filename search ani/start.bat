@@ -1,0 +1,3 @@
+@echo off
+echo Starting the application...
+uvicorn server:app --reload

@@ -1,0 +1,32 @@
+{
+  "users": [
+    { "id": 1, "name": "Janani", "email": "janani@gmail.com" },
+    { "id": 2, "name": "Merlin", "email": "merlin@gmail.com" }
+  ],
+  "papers": [
+    {
+      "id": 1,
+      "title": "AI in Healthcare",
+      "author": "Dr. Smith",
+      "year": 2024,
+      "summary": "This paper discusses the role of AI in healthcare systems and diagnosis.",
+      "keywords": ["AI", "Healthcare", "Machine Learning"]
+    },
+    {
+      "id": 2,
+      "title": "Machine Learning in Education",
+      "author": "John Doe",
+      "year": 2023,
+      "summary": "Explores how ML algorithms can improve learning outcomes.",
+      "keywords": ["Machine Learning", "Education"]
+    }
+  ],
+  "citations": [
+    {
+      "id": 1,
+      "paperId": 1,
+      "citationText": "Smith, D. (2024). AI in Healthcare. Journal of AI Studies.",
+      "format": "APA"
+    }
+  ]
+}
